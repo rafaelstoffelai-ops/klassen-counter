@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klassen-Counter</title>
+
+  <!-- canvas-confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --text: #e8eaf0;
+      --muted: #6b7080;
+      --blue: #4f8ef7;
+      --blue-dark: #3a6fd4;
+      --blue-glow: rgba(79, 142, 247, 0.25);
+      --red: #f75f5f;
+      --red-dark: #d44444;
+      --red-glow: rgba(247, 95, 95, 0.25);
+      --radius: 16px;
+      --radius-sm: 8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+      gap: 24px;
+    }
+
+    header {
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: clamp(1.4rem, 4vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 4px;
+    }
+
+    .counters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    @media (max-width: 480px) {
+      .counters { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .card.blue { border-top: 3px solid var(--blue); }
+    .card.red  { border-top: 3px solid var(--red); }
+
+    .card-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: center;
+    }
+
+    .card.blue .card-label { color: var(--blue); }
+    .card.red  .card-label { color: var(--red); }
+
+    .count {
+      font-size: clamp(3rem, 10vw, 5rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .count.pop { transform: scale(1.25); }
+
+    .card.blue .count { color: var(--blue); }
+    .card.red  .count { color: var(--red); }
+
+    .btn-main {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.1s;
+      letter-spacing: 0.02em;
+    }
+
+    .btn-main:active { transform: scale(0.96); }
+
+    .card.blue .btn-main {
+      background: var(--blue);
+      color: #fff;
+      box-shadow: 0 0 24px var(--blue-glow);
+    }
+
+    .card.blue .btn-main:hover { background: var(--blue-dark); }
+
+    .card.red .btn-main {
+      background: var(--red);
+      color: #fff;
+      box-shadow: 0 0 24px var(--red-glow);
+    }
+
+    .card.red .btn-main:hover { background: var(--red-dark); }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .btn-sm {
+      flex: 1;
+      padding: 8px 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .btn-sm:hover { background: var(--border); color: var(--text); }
+    .btn-sm:active { transform: scale(0.96); }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: #1f2233;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 600;
+      white-space: nowrap;
+      z-index: 999;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .btn-fireworks {
+      padding: 10px 28px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn-fireworks:hover { background: var(--border); border-color: #4a4d60; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📝 Klassen-Counter</h1>
+  <p>Werte werden lokal gespeichert</p>
+</header>
+
+<div class="counters">
+
+  <div class="card blue">
+    <div class="card-label">Unbeendete Sätze</div>
+    <div class="count" id="count-saetze">0</div>
+    <button class="btn-main" onclick="increment('saetze')">+ Zählen</button>
+    <div class="btn-row">
+      <button class="btn-sm" onclick="undo('saetze')">↩ Undo</button>
+      <button class="btn-sm" onclick="resetCounter('saetze')">✕ Reset</button>
+    </div>
+  </div>
+
+  <div class="card red">
+    <div class="card-label">Nichtlesbare Schrift</div>
+    <div class="count" id="count-schrift">0</div>
+    <button class="btn-main" onclick="increment('schrift')">+ Zählen</button>
+    <div class="btn-row">
+      <button class="btn-sm" onclick="undo('schrift')">↩ Undo</button>
+      <button class="btn-sm" onclick="resetCounter('schrift')">✕ Reset</button>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  <button class="btn-fireworks" onclick="testFireworks()">🎆 Feuerwerk testen</button>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+  const MILESTONES = new Set([10, 25, 50, 100, 250, 500, 1000]);
+  const MAX_UNDO = 10;
+  const undoStacks = { saetze: [], schrift: [] };
+  const current = { saetze: 0, schrift: 0 };
+
+  function isSchnapszahl(n) {
+    const s = String(n);
+    return s.length >= 2 && [...s].every(c => c === s[0]);
+  }
+
+  function isMilestone(n) {
+    return MILESTONES.has(n);
+  }
+
+  // ── localStorage ───────────────────────────────────────────
+
+  function load(key) {
+    return parseInt(localStorage.getItem(`kc_${key}`) ?? '0', 10);
+  }
+
+  function save(key, value) {
+    localStorage.setItem(`kc_${key}`, value);
+  }
+
+  // Init from storage
+  ['saetze', 'schrift'].forEach(key => {
+    updateDisplay(key, load(key));
+  });
+
+  // ── Counter-Logik ──────────────────────────────────────────
+
+  function increment(key) {
+    const prev = current[key];
+    const next = prev + 1;
+    undoStacks[key].push(prev);
+    if (undoStacks[key].length > MAX_UNDO) undoStacks[key].shift();
+    setCounter(key, next);
+    checkCelebration(next);
+  }
+
+  function undo(key) {
+    if (undoStacks[key].length === 0) {
+      showToast("Kein Undo mehr verfügbar");
+      return;
+    }
+    setCounter(key, undoStacks[key].pop());
+    showToast("↩ Rückgängig gemacht");
+  }
+
+  function resetCounter(key) {
+    const label = key === 'saetze' ? 'Unbeendete Sätze' : 'Nichtlesbare Schrift';
+    if (!confirm(`"${label}" wirklich auf 0 zurücksetzen?`)) return;
+    undoStacks[key] = [];
+    setCounter(key, 0);
+    showToast("✕ Zurückgesetzt");
+  }
+
+  function setCounter(key, value) {
+    save(key, value);
+    updateDisplay(key, value);
+  }
+
+  // ── Display ────────────────────────────────────────────────
+
+  function updateDisplay(key, value) {
+    current[key] = value;
+    const el = document.getElementById(`count-${key}`);
+    el.textContent = value;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    setTimeout(() => el.classList.remove('pop'), 300);
+  }
+
+  // ── Celebration ────────────────────────────────────────────
+
+  function checkCelebration(n) {
+    if (isMilestone(n)) {
+      showToast(`🏆 Meilenstein! ${n}!`);
+      fireworksBig();
+    } else if (isSchnapszahl(n)) {
+      showToast(`🎉 Schnapszahl! ${n}!`);
+      fireworksMedium();
+    }
+  }
+
+  // ── Feuerwerk ──────────────────────────────────────────────
+
+  function fireworksMedium() {
+    const opts = {
+      particleCount: 80,
+      spread: 60,
+      colors: ['#ffd700', '#ffaa00', '#ff6600', '#fff'],
+      origin: { y: 0.6 },
+    };
+    confetti({ ...opts, angle: 60, origin: { x: 0.2, y: 0.6 } });
+    setTimeout(() => confetti({ ...opts, angle: 120, origin: { x: 0.8, y: 0.6 } }), 150);
+  }
+
+  function fireworksBig() {
+    const colors = ['#ff0080','#ff6600','#ffcc00','#00ff88','#00aaff','#cc00ff'];
+    let fired = 0;
+    function burst() {
+      confetti({
+        particleCount: 60,
+        angle: 60 + Math.random() * 60,
+        spread: 80,
+        startVelocity: 45 + Math.random() * 20,
+        colors,
+        origin: { x: Math.random(), y: 0.5 + Math.random() * 0.2 },
+      });
+      fired++;
+      if (fired < 6) setTimeout(burst, 200);
+    }
+    burst();
+  }
+
+  function testFireworks() {
+    showToast("🎆 Feuerwerk!");
+    fireworksBig();
+  }
+
+  // ── Toast ──────────────────────────────────────────────────
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+</script>
+</body>
+</html>
