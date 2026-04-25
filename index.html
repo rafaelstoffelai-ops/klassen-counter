@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Klassen-Counter</title>
 
-  <!-- canvas-confetti -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
   <style>
     :root {
@@ -39,9 +40,7 @@
       gap: 24px;
     }
 
-    header {
-      text-align: center;
-    }
+    header { text-align: center; }
 
     header h1 {
       font-size: clamp(1.4rem, 4vw, 2rem);
@@ -50,11 +49,26 @@
       color: var(--text);
     }
 
-    header p {
-      color: var(--muted);
-      font-size: 0.85rem;
+    .status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       margin-top: 4px;
+      font-size: 0.85rem;
+      color: var(--muted);
     }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.4s;
+      flex-shrink: 0;
+    }
+
+    .status-dot.connected { background: #22c55e; }
 
     .counters {
       display: grid;
@@ -157,7 +171,6 @@
     .btn-sm:hover { background: var(--border); color: var(--text); }
     .btn-sm:active { transform: scale(0.96); }
 
-    /* Toast */
     #toast {
       position: fixed;
       top: 24px;
@@ -208,14 +221,17 @@
 
 <header>
   <h1>📝 Klassen-Counter</h1>
-  <p>Werte werden lokal gespeichert</p>
+  <div class="status">
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-text">Verbinde…</span>
+  </div>
 </header>
 
 <div class="counters">
 
   <div class="card blue">
     <div class="card-label">Unbeendete Sätze</div>
-    <div class="count" id="count-saetze">0</div>
+    <div class="count" id="count-saetze">—</div>
     <button class="btn-main" onclick="increment('saetze')">+ Zählen</button>
     <div class="btn-row">
       <button class="btn-sm" onclick="undo('saetze')">↩ Undo</button>
@@ -225,7 +241,7 @@
 
   <div class="card red">
     <div class="card-label">Nichtlesbare Schrift</div>
-    <div class="count" id="count-schrift">0</div>
+    <div class="count" id="count-schrift">—</div>
     <button class="btn-main" onclick="increment('schrift')">+ Zählen</button>
     <div class="btn-row">
       <button class="btn-sm" onclick="undo('schrift')">↩ Undo</button>
@@ -242,10 +258,24 @@
 <div id="toast"></div>
 
 <script>
+  const firebaseConfig = {
+    apiKey:            "AIzaSyCq-KwfnL6RzVD1Vx3uznfVMQdrKWvPUd4",
+    authDomain:        "klassen-counter-2026.firebaseapp.com",
+    databaseURL:       "https://klassen-counter-2026-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId:         "klassen-counter-2026",
+    storageBucket:     "klassen-counter-2026.firebasestorage.app",
+    messagingSenderId: "1005763004715",
+    appId:             "1:1005763004715:web:9abf3fd9ce84b6ce87dd6e",
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
   const MILESTONES = new Set([10, 25, 50, 100, 250, 500, 1000]);
   const MAX_UNDO = 10;
   const undoStacks = { saetze: [], schrift: [] };
   const current = { saetze: 0, schrift: 0 };
+  const initialized = { saetze: false, schrift: false };
 
   function isSchnapszahl(n) {
     const s = String(n);
@@ -256,30 +286,34 @@
     return MILESTONES.has(n);
   }
 
-  // ── localStorage ───────────────────────────────────────────
+  // ── Connection status ──────────────────────────────────────
 
-  function load(key) {
-    return parseInt(localStorage.getItem(`kc_${key}`) ?? '0', 10);
-  }
-
-  function save(key, value) {
-    localStorage.setItem(`kc_${key}`, value);
-  }
-
-  // Init from storage
-  ['saetze', 'schrift'].forEach(key => {
-    updateDisplay(key, load(key));
+  db.ref('.info/connected').on('value', snap => {
+    const connected = !!snap.val();
+    document.getElementById('status-dot').className = 'status-dot' + (connected ? ' connected' : '');
+    document.getElementById('status-text').textContent = connected ? 'Live — Klasse verbunden' : 'Verbinde…';
   });
 
-  // ── Counter-Logik ──────────────────────────────────────────
+  // ── Real-time listeners ────────────────────────────────────
+
+  ['saetze', 'schrift'].forEach(key => {
+    db.ref(`counters/${key}`).on('value', snap => {
+      const newVal = snap.val() ?? 0;
+      const oldVal = current[key];
+      updateDisplay(key, newVal);
+      if (initialized[key] && newVal > oldVal) {
+        checkCelebration(newVal);
+      }
+      initialized[key] = true;
+    });
+  });
+
+  // ── Counter logic ──────────────────────────────────────────
 
   function increment(key) {
-    const prev = current[key];
-    const next = prev + 1;
-    undoStacks[key].push(prev);
+    undoStacks[key].push(current[key]);
     if (undoStacks[key].length > MAX_UNDO) undoStacks[key].shift();
-    setCounter(key, next);
-    checkCelebration(next);
+    db.ref(`counters/${key}`).transaction(val => (val ?? 0) + 1);
   }
 
   function undo(key) {
@@ -287,7 +321,7 @@
       showToast("Kein Undo mehr verfügbar");
       return;
     }
-    setCounter(key, undoStacks[key].pop());
+    db.ref(`counters/${key}`).set(undoStacks[key].pop());
     showToast("↩ Rückgängig gemacht");
   }
 
@@ -295,13 +329,8 @@
     const label = key === 'saetze' ? 'Unbeendete Sätze' : 'Nichtlesbare Schrift';
     if (!confirm(`"${label}" wirklich auf 0 zurücksetzen?`)) return;
     undoStacks[key] = [];
-    setCounter(key, 0);
+    db.ref(`counters/${key}`).set(0);
     showToast("✕ Zurückgesetzt");
-  }
-
-  function setCounter(key, value) {
-    save(key, value);
-    updateDisplay(key, value);
   }
 
   // ── Display ────────────────────────────────────────────────
